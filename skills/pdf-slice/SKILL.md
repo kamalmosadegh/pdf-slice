@@ -1,3 +1,8 @@
+---
+name: pdf-slice
+description: An agent skill that extracts verified text from PDFs into clean markdown and RAG chunks, never silently returning wrong content.
+---
+
 # pdf-slice — PDF to markdown that never silently returns wrong content
 
 Use this skill whenever you need to extract text from a PDF: reading a
