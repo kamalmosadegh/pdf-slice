@@ -492,6 +492,15 @@ def t21_mcp(tmp):
             names = [t["name"] for t in lst["result"]["tools"]]
             if names != ["extract_pdf", "verify_pdf"]:
                 return False, f"rep{rep} tools={names}"
+            for t in lst["result"]["tools"]:
+                ann = t.get("annotations")
+                if not isinstance(ann, dict):
+                    return False, f"rep{rep} {t['name']} annotations missing"
+                for hint in ("readOnlyHint", "destructiveHint",
+                             "idempotentHint", "openWorldHint"):
+                    if not isinstance(ann.get(hint), bool):
+                        return False, (f"rep{rep} {t['name']} "
+                                       f"{hint}={ann.get(hint)!r} not bool")
             send({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                   "params": {"name": "extract_pdf",
                              "arguments": {"source": str(FIX / "table.pdf")}}})
