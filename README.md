@@ -183,3 +183,31 @@ Head-to-head against Microsoft MarkItDown 0.1.9 on this repo's own test fixtures
 - **English + Persian:** MarkItDown returned the Persian lines in reversed (visual) order; pdf-slice kept the correct logical reading order.
 
 Honestly: MarkItDown was faster on every fixture, the two-column test was a tie, and its merged-cell table output was arguably cleaner. pdf-slice's edge is not speed — it is that failure never passes silently.
+
+### Six-tool benchmark (11 Dec 2026)
+
+Same-day, apples-to-apples re-measurement of six locally runnable
+extractors. Combined score = 0.7 × synthetic + 0.3 × olmOCR rate.
+Synthetic leg: 22 generated fixtures (word recovery, fidelity, tables,
+silent errors, speed, cost). olmOCR leg: 116 assertions over 20
+olmOCR-Bench PDFs (headers/footers, multi-column, long tiny text, old
+scans; math and table categories excluded — they need a formula/table
+model, out of scope here). LlamaParse was not measured: it is a paid
+API and this benchmark only covers tools that run locally for free.
+
+| Tool | Synthetic | olmOCR | Combined | Silent errors |
+|---|---|---|---|---|
+| **pdf-slice** | **100.0** | 56/116 = 48.3% | **84.5** | **0** |
+| Marker | 78.8 | 69/116 = 59.5% | 73.0 | 4 |
+| MinerU (flash) | 81.1 | 57/116 = 49.1% | 71.5 | 1 |
+| Docling | 65.4 | 73/116 = 62.9% | 64.7 | 2 |
+| MarkItDown | 69.5 | 34/116 = 29.3% | 57.4 | 7 |
+| Unstructured | 60.1 | 31/116 = 26.7% | 50.1 | 8 |
+
+Honestly: pdf-slice maxes the synthetic leg (100% word recovery on all
+22 fixtures, 0 silent errors) and still **loses the olmOCR leg** —
+48.3% against Docling's 62.9% and Marker's 59.5%. Handwriting in old
+scans and tiny text are where it bleeds; if your corpus is mostly that,
+Docling or Marker will serve you better. The combined lead (+11.5 over
+the best rival) comes from never failing silently, not from winning
+every leg.
