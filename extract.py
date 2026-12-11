@@ -46,7 +46,7 @@ DEFAULT_MIN_CHARS_PER_PAGE = 50
 # OCR-verified as well: this is the Firecrawl #5759 shape (headers-only text
 # layer over a raster image / white text inside nested Form XObjects).
 DEFAULT_IMAGE_PAGE_CHARS = 200
-OCR_DPI = 200
+OCR_DPI = 300
 
 PROJECT_DIR = Path(__file__).resolve().parent
 # Default cache is user-local (overridable with --cache-dir or env var),
@@ -111,30 +111,60 @@ def clean_text(text: str) -> str:
 def order_blocks(blocks):
     """Order text blocks in natural reading order (column-aware).
 
-    Blocks are clustered into columns by horizontal overlap; columns run
-    left to right, blocks inside a column top to bottom. A full-width block
-    (e.g. a heading) joins the column it overlaps most. Single-column pages
-    reduce to plain top-to-bottom order.
+    Full-width blocks (titles, running heads, author lines spanning both
+    columns) must not bridge the columns: clustering by horizontal
+    overlap let one wide block merge both columns into a single column,
+    after which top-to-bottom sorting interleaved them (measured on
+    olmOCR-Bench multi_column: the references page came out right column
+    first, interleaved). So wide blocks (>60% of the content width) act
+    as horizontal bands: narrow blocks between two wide blocks are
+    clustered into columns (a block joins a column only on >50% width
+    overlap), columns run left to right, blocks inside a column top to
+    bottom, and each wide block is emitted at its band position.
+    Single-column pages reduce to plain top-to-bottom order.
     """
-    cols: list[list] = []  # each: [x0, x1, [blocks]]
-    for b in sorted(blocks, key=lambda b: (b[0], b[1])):
-        best = None
-        best_overlap = 0.0
+    if not blocks:
+        return []
+    x_lo = min(b[0] for b in blocks)
+    x_hi = max(b[2] for b in blocks)
+    content_w = max(x_hi - x_lo, 1.0)
+    wide = [b for b in blocks if (b[2] - b[0]) > 0.60 * content_w]
+    narrow = [b for b in blocks if (b[2] - b[0]) <= 0.60 * content_w]
+    if not narrow:
+        return sorted(blocks, key=lambda b: (b[1], b[0]))
+    wide.sort(key=lambda b: (b[1], b[0]))
+    segments: list[list] = [[] for _ in range(len(wide) + 1)]
+    for b in narrow:
+        k = sum(1 for w in wide if b[1] >= w[1])
+        segments[k].append(b)
+
+    def order_segment(seg):
+        cols: list[list] = []  # each: [x0, x1, [blocks]]
+        for b in sorted(seg, key=lambda b: (b[0], b[1])):
+            best = None
+            best_overlap = 0.0
+            for c in cols:
+                overlap = min(b[2], c[1]) - max(b[0], c[0])
+                if overlap > 0.5 * (b[2] - b[0]) and overlap > best_overlap:
+                    best_overlap = overlap
+                    best = c
+            if best is not None:
+                best[2].append(b)
+                best[0] = min(best[0], b[0])
+                best[1] = max(best[1], b[2])
+            else:
+                cols.append([b[0], b[2], [b]])
+        cols.sort(key=lambda c: c[0])
+        ordered: list = []
         for c in cols:
-            overlap = min(b[2], c[1]) - max(b[0], c[0])
-            if overlap > 0 and overlap > best_overlap:
-                best_overlap = overlap
-                best = c
-        if best is not None:
-            best[2].append(b)
-            best[0] = min(best[0], b[0])
-            best[1] = max(best[1], b[2])
-        else:
-            cols.append([b[0], b[2], [b]])
-    cols.sort(key=lambda c: c[0])
-    ordered: list = []
-    for c in cols:
-        ordered.extend(sorted(c[2], key=lambda b: (b[1], b[0])))
+            ordered.extend(sorted(c[2], key=lambda b: (b[1], b[0])))
+        return ordered
+
+    ordered = []
+    for i, seg in enumerate(segments):
+        ordered.extend(order_segment(seg))
+        if i < len(wide):
+            ordered.append(wide[i])
     return ordered
 
 
@@ -167,6 +197,75 @@ def table_to_markdown(rows: list[list]) -> tuple[str, list[str]]:
     for r in cleaned[1:]:
         lines.append("| " + " | ".join(r) + " |")
     return "\n".join(lines), warnings
+
+
+def _dict_may_be_table(dict_blocks) -> bool:
+    """Text-grid check on get_text('dict') lines: borderless tables align
+    their text into rows x columns. A row is the set of line-spans sharing
+    a y position; a grid exists when >=2 rows each hold >=2 spans whose
+    left edges cluster into >=2 columns. get_text('blocks') merges a table
+    row into one block, so the check must run on dict lines/spans, not
+    blocks. Single-column prose never triggers it (one span per y);
+    two-column prose can (its two columns share y levels) — that only
+    costs a find_tables() call on those pages, it cannot create a table
+    (find_tables() itself decides), so it is a speed cost, not a
+    correctness risk.
+    """
+    rows: dict[float, list[float]] = {}
+    for blk in dict_blocks or []:
+        for line in blk.get("lines", []):
+            xs = [s["bbox"][0] for s in line.get("spans", [])
+                  if (s.get("text") or "").strip()]
+            if not xs:
+                continue
+            y0 = line["bbox"][1]
+            key = None
+            for k in rows:
+                if abs(k - y0) <= 2:
+                    key = k
+                    break
+            if key is None:
+                key = y0
+                rows[key] = []
+            rows[key].extend(xs)
+    multi = [xs for xs in rows.values() if len(xs) >= 2]
+    if len(multi) < 2:
+        return False
+    all_x = sorted(x for xs in multi for x in xs)
+    cols = 1
+    for a, b in zip(all_x, all_x[1:]):
+        if b - a > 5:
+            cols += 1
+    return cols >= 2
+
+
+def _page_may_have_table(page, dict_blocks) -> bool:
+    """Cheap pre-filter for find_tables().
+
+    find_tables() loads PyMuPDF's ONNX layout model (~2s first call) and
+    runs inference per page (~0.6s warm) — it dominates both startup on
+    1-pagers and per-page cost on long documents. A table drawn with
+    lines has at least 2 line segments in one orientation (a 1-row table
+    has 2 horizontal rules; a 1-column table has 2 vertical rules), so
+    pages without 2 horizontal OR 2 vertical segments cannot contain a
+    lined table. A borderless table has no lines but aligns its text into
+    a rows x columns grid, which _blocks_may_be_table() catches. Pages
+    with neither signal skip find_tables() (get_drawings() costs ~0ms).
+    """
+    try:
+        drawings = page.get_drawings()
+    except Exception:
+        return True
+    h = v = 0
+    for d in drawings:
+        r = d["rect"]
+        if r.width > 10 and r.height < 2:
+            h += 1
+        elif r.height > 10 and r.width < 2:
+            v += 1
+    if h >= 2 or v >= 2:
+        return True
+    return _dict_may_be_table(dict_blocks)
 
 
 def detect_tables(page) -> list[dict]:
@@ -334,6 +433,37 @@ def ocr_page_text(page, lang: str = "eng") -> tuple[str, float]:
     return text, conf
 
 
+def _drop_header_footer_blocks(blocks, page_height: float) -> list[int]:
+    """Indices of blocks to KEEP after dropping running heads / footers:
+    short blocks lying in the outer margin bands (top 7% / bottom 10% of
+    the page) AND separated from the adjacent block by a clear gap.
+    Journal running heads, page numbers and cite/copyright footers sit
+    apart from the body there; the gap condition spares body text that
+    merely starts near the top of the page in evenly spaced lines, and
+    the line/char caps spare multi-line title blocks. Pages with fewer
+    than 3 blocks are left alone (a sole block is content, not a
+    header). Measured against olmOCR-Bench headers_footers: its
+    `absent` assertions are exactly these blocks."""
+    if len(blocks) < 3:
+        return list(range(len(blocks)))
+    keep = []
+    for i, b in enumerate(blocks):
+        txt = clean_text(b[4])
+        drop = False
+        if txt and txt.count("\n") + 1 <= 3 and len(txt) <= 260:
+            if b[3] <= 0.07 * page_height:
+                below = [x[1] for x in blocks if x is not b and x[1] >= b[3]]
+                gap = (min(below) - b[3]) if below else page_height
+                drop = gap >= 0.008 * page_height
+            elif b[1] >= 0.90 * page_height:
+                above = [x[3] for x in blocks if x is not b and x[3] <= b[1]]
+                gap = (b[1] - max(above)) if above else page_height
+                drop = gap >= 0.008 * page_height
+        if not drop:
+            keep.append(i)
+    return keep
+
+
 def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
             ocr_lang: str = "eng") -> dict:
     """Extract markdown. Returns dict with markdown + per-page detail."""
@@ -361,6 +491,18 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
 
     for i, page in enumerate(doc, start=1):
         t0 = time.perf_counter()
+        rot = page.rotation
+        if rot:
+            # Derotate for native text/table extraction. On a rotated
+            # page, get_text() block bboxes and find_tables() rects live
+            # in the un-rotated frame, so reading order sorts wrong
+            # (180 deg: the bottom line comes out first, WER 0.421 on
+            # rotated180) and table cell clips miss the text (empty
+            # markdown tables). The content stream itself is upright;
+            # only the /Rotate flag flips the frame. The rotation is
+            # restored before the OCR pixmap, which must render the page
+            # as displayed or tesseract sees upside-down text.
+            page.set_rotation(0)
         blocks = [b for b in page.get_text("blocks") if b[6] == 0]
         try:
             dict_blocks = [b for b in page.get_text("dict")["blocks"]
@@ -368,8 +510,16 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
         except Exception:
             dict_blocks = []
         native_chars = sum(len(clean_text(b[4])) for b in blocks)
+        # Drop running-head/footer blocks from the native output (native
+        # chars above still counts them, so OCR routing is unchanged).
+        keep_idx = _drop_header_footer_blocks(blocks, page.rect.height)
+        if len(keep_idx) != len(blocks):
+            if len(dict_blocks) == len(blocks):
+                dict_blocks = [dict_blocks[i] for i in keep_idx]
+            blocks = [blocks[i] for i in keep_idx]
         has_img = page_has_images(page)
-        tables = detect_tables(page)
+        tables = (detect_tables(page)
+                  if _page_may_have_table(page, dict_blocks) else [])
         for t in tables:
             for w in t["warnings"]:
                 warnings.append(f"page {i}: table warning — {w}")
@@ -380,6 +530,8 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
         ocr_chars = 0
         ocr_conf = 0.0
         if needs_ocr:
+            if rot:
+                page.set_rotation(rot)
             try:
                 ocr_raw, ocr_conf = ocr_page_text(page, lang=ocr_lang)
                 ocr = clean_text(ocr_raw)
