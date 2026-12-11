@@ -1,6 +1,6 @@
 {
   "white": {
-    "wall_seconds": 0.28,
+    "wall_seconds": 0.26,
     "extraction_seconds": 0.007,
     "pages": 1,
     "seconds_per_page": 0.007,
@@ -23,10 +23,10 @@
     "silent_error": 0
   },
   "scanned": {
-    "wall_seconds": 9.37,
-    "extraction_seconds": 8.911,
+    "wall_seconds": 7.16,
+    "extraction_seconds": 6.743,
     "pages": 3,
-    "seconds_per_page": 2.97,
+    "seconds_per_page": 2.248,
     "extraction_path": "ocr",
     "total_chars": 699,
     "recovery": 1.0,
@@ -35,7 +35,7 @@
     "silent_error": 0
   },
   "multilingual": {
-    "wall_seconds": 0.25,
+    "wall_seconds": 0.27,
     "extraction_seconds": 0.001,
     "pages": 1,
     "seconds_per_page": 0.001,
@@ -47,10 +47,10 @@
     "silent_error": 0
   },
   "table": {
-    "wall_seconds": 2.91,
-    "extraction_seconds": 2.253,
+    "wall_seconds": 2.15,
+    "extraction_seconds": 1.659,
     "pages": 1,
-    "seconds_per_page": 2.253,
+    "seconds_per_page": 1.659,
     "extraction_path": "native",
     "total_chars": 161,
     "recovery": 1.0,
@@ -59,10 +59,10 @@
     "silent_error": 0
   },
   "columns": {
-    "wall_seconds": 2.73,
-    "extraction_seconds": 2.003,
+    "wall_seconds": 2.09,
+    "extraction_seconds": 1.615,
     "pages": 1,
-    "seconds_per_page": 2.003,
+    "seconds_per_page": 1.615,
     "extraction_path": "native",
     "total_chars": 427,
     "recovery": null,
@@ -70,10 +70,10 @@
     "silent_error": 0
   },
   "large": {
-    "wall_seconds": 0.34,
-    "extraction_seconds": 0.047,
+    "wall_seconds": 0.47,
+    "extraction_seconds": 0.078,
     "pages": 120,
-    "seconds_per_page": 0.0,
+    "seconds_per_page": 0.001,
     "extraction_path": "native",
     "total_chars": 14784,
     "recovery": null,
