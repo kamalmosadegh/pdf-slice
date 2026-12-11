@@ -46,7 +46,7 @@ DEFAULT_MIN_CHARS_PER_PAGE = 50
 # OCR-verified as well: this is the Firecrawl #5759 shape (headers-only text
 # layer over a raster image / white text inside nested Form XObjects).
 DEFAULT_IMAGE_PAGE_CHARS = 200
-OCR_DPI = 200
+OCR_DPI = 300
 
 PROJECT_DIR = Path(__file__).resolve().parent
 # Default cache is user-local (overridable with --cache-dir or env var),

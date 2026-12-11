@@ -110,13 +110,13 @@ pdf-slice-mcp
 <!-- BENCHMARK:START -->
 | فایل | مسیر | بازیابی کلمات | ثانیه/صفحه | خطای بی‌صدا |
 |---|---|---|---|---|
-| white | native | 100% | 0.008 | 0 |
-| black | native | None | 0.009 | 0 |
-| scanned | ocr | 100% | 2.912 | 0 |
+| white | native | 100% | 0.007 | 0 |
+| black | native | None | 0.007 | 0 |
+| scanned | ocr | 100% | 3.095 | 0 |
 | multilingual | native | 100% | 0.001 | 0 |
-| table | native | 100% | 2.579 | 0 |
-| columns | native | None | 2.108 | 0 |
-| large | native | None | 0.001 | 0 |
+| table | native | 100% | 1.579 | 0 |
+| columns | native | None | 1.299 | 0 |
+| large | native | None | 0.0 | 0 |
 
 **مجموع خطاهای بی‌صدا: 0** — خطای بی‌صدا یعنی محتوای اشتباه یا ناقص بدون هیچ هشدار. هدف این ابزار صفر است.
 
