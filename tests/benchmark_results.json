@@ -1,6 +1,6 @@
 {
   "white": {
-    "wall_seconds": 0.26,
+    "wall_seconds": 0.32,
     "extraction_seconds": 0.007,
     "pages": 1,
     "seconds_per_page": 0.007,
@@ -12,10 +12,10 @@
     "silent_error": 0
   },
   "black": {
-    "wall_seconds": 0.27,
-    "extraction_seconds": 0.007,
+    "wall_seconds": 0.3,
+    "extraction_seconds": 0.009,
     "pages": 1,
-    "seconds_per_page": 0.007,
+    "seconds_per_page": 0.009,
     "extraction_path": "native",
     "total_chars": 401,
     "recovery": null,
@@ -23,10 +23,10 @@
     "silent_error": 0
   },
   "scanned": {
-    "wall_seconds": 7.16,
-    "extraction_seconds": 6.743,
+    "wall_seconds": 7.31,
+    "extraction_seconds": 6.9,
     "pages": 3,
-    "seconds_per_page": 2.248,
+    "seconds_per_page": 2.3,
     "extraction_path": "ocr",
     "total_chars": 699,
     "recovery": 1.0,
@@ -35,7 +35,7 @@
     "silent_error": 0
   },
   "multilingual": {
-    "wall_seconds": 0.27,
+    "wall_seconds": 0.31,
     "extraction_seconds": 0.001,
     "pages": 1,
     "seconds_per_page": 0.001,
@@ -47,10 +47,10 @@
     "silent_error": 0
   },
   "table": {
-    "wall_seconds": 2.15,
-    "extraction_seconds": 1.659,
+    "wall_seconds": 2.62,
+    "extraction_seconds": 2.05,
     "pages": 1,
-    "seconds_per_page": 1.659,
+    "seconds_per_page": 2.05,
     "extraction_path": "native",
     "total_chars": 161,
     "recovery": 1.0,
@@ -59,10 +59,10 @@
     "silent_error": 0
   },
   "columns": {
-    "wall_seconds": 2.09,
-    "extraction_seconds": 1.615,
+    "wall_seconds": 2.54,
+    "extraction_seconds": 1.813,
     "pages": 1,
-    "seconds_per_page": 1.615,
+    "seconds_per_page": 1.813,
     "extraction_path": "native",
     "total_chars": 427,
     "recovery": null,
@@ -70,10 +70,10 @@
     "silent_error": 0
   },
   "large": {
-    "wall_seconds": 0.47,
-    "extraction_seconds": 0.078,
+    "wall_seconds": 0.35,
+    "extraction_seconds": 0.045,
     "pages": 120,
-    "seconds_per_page": 0.001,
+    "seconds_per_page": 0.0,
     "extraction_path": "native",
     "total_chars": 14784,
     "recovery": null,
