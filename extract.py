@@ -111,30 +111,60 @@ def clean_text(text: str) -> str:
 def order_blocks(blocks):
     """Order text blocks in natural reading order (column-aware).
 
-    Blocks are clustered into columns by horizontal overlap; columns run
-    left to right, blocks inside a column top to bottom. A full-width block
-    (e.g. a heading) joins the column it overlaps most. Single-column pages
-    reduce to plain top-to-bottom order.
+    Full-width blocks (titles, running heads, author lines spanning both
+    columns) must not bridge the columns: clustering by horizontal
+    overlap let one wide block merge both columns into a single column,
+    after which top-to-bottom sorting interleaved them (measured on
+    olmOCR-Bench multi_column: the references page came out right column
+    first, interleaved). So wide blocks (>60% of the content width) act
+    as horizontal bands: narrow blocks between two wide blocks are
+    clustered into columns (a block joins a column only on >50% width
+    overlap), columns run left to right, blocks inside a column top to
+    bottom, and each wide block is emitted at its band position.
+    Single-column pages reduce to plain top-to-bottom order.
     """
-    cols: list[list] = []  # each: [x0, x1, [blocks]]
-    for b in sorted(blocks, key=lambda b: (b[0], b[1])):
-        best = None
-        best_overlap = 0.0
+    if not blocks:
+        return []
+    x_lo = min(b[0] for b in blocks)
+    x_hi = max(b[2] for b in blocks)
+    content_w = max(x_hi - x_lo, 1.0)
+    wide = [b for b in blocks if (b[2] - b[0]) > 0.60 * content_w]
+    narrow = [b for b in blocks if (b[2] - b[0]) <= 0.60 * content_w]
+    if not narrow:
+        return sorted(blocks, key=lambda b: (b[1], b[0]))
+    wide.sort(key=lambda b: (b[1], b[0]))
+    segments: list[list] = [[] for _ in range(len(wide) + 1)]
+    for b in narrow:
+        k = sum(1 for w in wide if b[1] >= w[1])
+        segments[k].append(b)
+
+    def order_segment(seg):
+        cols: list[list] = []  # each: [x0, x1, [blocks]]
+        for b in sorted(seg, key=lambda b: (b[0], b[1])):
+            best = None
+            best_overlap = 0.0
+            for c in cols:
+                overlap = min(b[2], c[1]) - max(b[0], c[0])
+                if overlap > 0.5 * (b[2] - b[0]) and overlap > best_overlap:
+                    best_overlap = overlap
+                    best = c
+            if best is not None:
+                best[2].append(b)
+                best[0] = min(best[0], b[0])
+                best[1] = max(best[1], b[2])
+            else:
+                cols.append([b[0], b[2], [b]])
+        cols.sort(key=lambda c: c[0])
+        ordered: list = []
         for c in cols:
-            overlap = min(b[2], c[1]) - max(b[0], c[0])
-            if overlap > 0 and overlap > best_overlap:
-                best_overlap = overlap
-                best = c
-        if best is not None:
-            best[2].append(b)
-            best[0] = min(best[0], b[0])
-            best[1] = max(best[1], b[2])
-        else:
-            cols.append([b[0], b[2], [b]])
-    cols.sort(key=lambda c: c[0])
-    ordered: list = []
-    for c in cols:
-        ordered.extend(sorted(c[2], key=lambda b: (b[1], b[0])))
+            ordered.extend(sorted(c[2], key=lambda b: (b[1], b[0])))
+        return ordered
+
+    ordered = []
+    for i, seg in enumerate(segments):
+        ordered.extend(order_segment(seg))
+        if i < len(wide):
+            ordered.append(wide[i])
     return ordered
 
 

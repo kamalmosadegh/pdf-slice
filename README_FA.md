@@ -112,10 +112,10 @@ pdf-slice-mcp
 |---|---|---|---|---|
 | white | native | 100% | 0.007 | 0 |
 | black | native | None | 0.007 | 0 |
-| scanned | ocr | 100% | 3.095 | 0 |
+| scanned | ocr | 100% | 3.076 | 0 |
 | multilingual | native | 100% | 0.001 | 0 |
-| table | native | 100% | 1.579 | 0 |
-| columns | native | None | 1.299 | 0 |
+| table | native | 100% | 1.676 | 0 |
+| columns | native | None | 1.383 | 0 |
 | large | native | None | 0.0 | 0 |
 
 **مجموع خطاهای بی‌صدا: 0** — خطای بی‌صدا یعنی محتوای اشتباه یا ناقص بدون هیچ هشدار. هدف این ابزار صفر است.
