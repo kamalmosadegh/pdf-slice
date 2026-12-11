@@ -361,6 +361,18 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
 
     for i, page in enumerate(doc, start=1):
         t0 = time.perf_counter()
+        rot = page.rotation
+        if rot:
+            # Derotate for native text/table extraction. On a rotated
+            # page, get_text() block bboxes and find_tables() rects live
+            # in the un-rotated frame, so reading order sorts wrong
+            # (180 deg: the bottom line comes out first, WER 0.421 on
+            # rotated180) and table cell clips miss the text (empty
+            # markdown tables). The content stream itself is upright;
+            # only the /Rotate flag flips the frame. The rotation is
+            # restored before the OCR pixmap, which must render the page
+            # as displayed or tesseract sees upside-down text.
+            page.set_rotation(0)
         blocks = [b for b in page.get_text("blocks") if b[6] == 0]
         try:
             dict_blocks = [b for b in page.get_text("dict")["blocks"]
@@ -380,6 +392,8 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
         ocr_chars = 0
         ocr_conf = 0.0
         if needs_ocr:
+            if rot:
+                page.set_rotation(rot)
             try:
                 ocr_raw, ocr_conf = ocr_page_text(page, lang=ocr_lang)
                 ocr = clean_text(ocr_raw)
