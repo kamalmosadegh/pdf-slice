@@ -403,6 +403,37 @@ def ocr_page_text(page, lang: str = "eng") -> tuple[str, float]:
     return text, conf
 
 
+def _drop_header_footer_blocks(blocks, page_height: float) -> list[int]:
+    """Indices of blocks to KEEP after dropping running heads / footers:
+    short blocks lying in the outer margin bands (top 7% / bottom 10% of
+    the page) AND separated from the adjacent block by a clear gap.
+    Journal running heads, page numbers and cite/copyright footers sit
+    apart from the body there; the gap condition spares body text that
+    merely starts near the top of the page in evenly spaced lines, and
+    the line/char caps spare multi-line title blocks. Pages with fewer
+    than 3 blocks are left alone (a sole block is content, not a
+    header). Measured against olmOCR-Bench headers_footers: its
+    `absent` assertions are exactly these blocks."""
+    if len(blocks) < 3:
+        return list(range(len(blocks)))
+    keep = []
+    for i, b in enumerate(blocks):
+        txt = clean_text(b[4])
+        drop = False
+        if txt and txt.count("\n") + 1 <= 3 and len(txt) <= 260:
+            if b[3] <= 0.07 * page_height:
+                below = [x[1] for x in blocks if x is not b and x[1] >= b[3]]
+                gap = (min(below) - b[3]) if below else page_height
+                drop = gap >= 0.008 * page_height
+            elif b[1] >= 0.90 * page_height:
+                above = [x[3] for x in blocks if x is not b and x[3] <= b[1]]
+                gap = (b[1] - max(above)) if above else page_height
+                drop = gap >= 0.008 * page_height
+        if not drop:
+            keep.append(i)
+    return keep
+
+
 def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
             ocr_lang: str = "eng") -> dict:
     """Extract markdown. Returns dict with markdown + per-page detail."""
@@ -449,6 +480,13 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
         except Exception:
             dict_blocks = []
         native_chars = sum(len(clean_text(b[4])) for b in blocks)
+        # Drop running-head/footer blocks from the native output (native
+        # chars above still counts them, so OCR routing is unchanged).
+        keep_idx = _drop_header_footer_blocks(blocks, page.rect.height)
+        if len(keep_idx) != len(blocks):
+            if len(dict_blocks) == len(blocks):
+                dict_blocks = [dict_blocks[i] for i in keep_idx]
+            blocks = [blocks[i] for i in keep_idx]
         has_img = page_has_images(page)
         tables = (detect_tables(page)
                   if _page_may_have_table(page, dict_blocks) else [])
