@@ -169,6 +169,75 @@ def table_to_markdown(rows: list[list]) -> tuple[str, list[str]]:
     return "\n".join(lines), warnings
 
 
+def _dict_may_be_table(dict_blocks) -> bool:
+    """Text-grid check on get_text('dict') lines: borderless tables align
+    their text into rows x columns. A row is the set of line-spans sharing
+    a y position; a grid exists when >=2 rows each hold >=2 spans whose
+    left edges cluster into >=2 columns. get_text('blocks') merges a table
+    row into one block, so the check must run on dict lines/spans, not
+    blocks. Single-column prose never triggers it (one span per y);
+    two-column prose can (its two columns share y levels) — that only
+    costs a find_tables() call on those pages, it cannot create a table
+    (find_tables() itself decides), so it is a speed cost, not a
+    correctness risk.
+    """
+    rows: dict[float, list[float]] = {}
+    for blk in dict_blocks or []:
+        for line in blk.get("lines", []):
+            xs = [s["bbox"][0] for s in line.get("spans", [])
+                  if (s.get("text") or "").strip()]
+            if not xs:
+                continue
+            y0 = line["bbox"][1]
+            key = None
+            for k in rows:
+                if abs(k - y0) <= 2:
+                    key = k
+                    break
+            if key is None:
+                key = y0
+                rows[key] = []
+            rows[key].extend(xs)
+    multi = [xs for xs in rows.values() if len(xs) >= 2]
+    if len(multi) < 2:
+        return False
+    all_x = sorted(x for xs in multi for x in xs)
+    cols = 1
+    for a, b in zip(all_x, all_x[1:]):
+        if b - a > 5:
+            cols += 1
+    return cols >= 2
+
+
+def _page_may_have_table(page, dict_blocks) -> bool:
+    """Cheap pre-filter for find_tables().
+
+    find_tables() loads PyMuPDF's ONNX layout model (~2s first call) and
+    runs inference per page (~0.6s warm) — it dominates both startup on
+    1-pagers and per-page cost on long documents. A table drawn with
+    lines has at least 2 line segments in one orientation (a 1-row table
+    has 2 horizontal rules; a 1-column table has 2 vertical rules), so
+    pages without 2 horizontal OR 2 vertical segments cannot contain a
+    lined table. A borderless table has no lines but aligns its text into
+    a rows x columns grid, which _blocks_may_be_table() catches. Pages
+    with neither signal skip find_tables() (get_drawings() costs ~0ms).
+    """
+    try:
+        drawings = page.get_drawings()
+    except Exception:
+        return True
+    h = v = 0
+    for d in drawings:
+        r = d["rect"]
+        if r.width > 10 and r.height < 2:
+            h += 1
+        elif r.height > 10 and r.width < 2:
+            v += 1
+    if h >= 2 or v >= 2:
+        return True
+    return _dict_may_be_table(dict_blocks)
+
+
 def detect_tables(page) -> list[dict]:
     """Detect tables; return [{bbox, md, warnings}]. Never raises.
 
@@ -381,7 +450,8 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
             dict_blocks = []
         native_chars = sum(len(clean_text(b[4])) for b in blocks)
         has_img = page_has_images(page)
-        tables = detect_tables(page)
+        tables = (detect_tables(page)
+                  if _page_may_have_table(page, dict_blocks) else [])
         for t in tables:
             for w in t["warnings"]:
                 warnings.append(f"page {i}: table warning — {w}")

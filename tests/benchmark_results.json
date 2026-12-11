@@ -1,9 +1,9 @@
 {
   "white": {
-    "wall_seconds": 2.42,
-    "extraction_seconds": 1.747,
+    "wall_seconds": 0.27,
+    "extraction_seconds": 0.007,
     "pages": 1,
-    "seconds_per_page": 1.747,
+    "seconds_per_page": 0.007,
     "extraction_path": "native",
     "total_chars": 401,
     "recovery": 1.0,
@@ -12,10 +12,10 @@
     "silent_error": 0
   },
   "black": {
-    "wall_seconds": 2.08,
-    "extraction_seconds": 1.421,
+    "wall_seconds": 0.27,
+    "extraction_seconds": 0.007,
     "pages": 1,
-    "seconds_per_page": 1.421,
+    "seconds_per_page": 0.007,
     "extraction_path": "native",
     "total_chars": 401,
     "recovery": null,
@@ -23,22 +23,22 @@
     "silent_error": 0
   },
   "scanned": {
-    "wall_seconds": 4.32,
-    "extraction_seconds": 3.818,
+    "wall_seconds": 7.0,
+    "extraction_seconds": 6.571,
     "pages": 3,
-    "seconds_per_page": 1.273,
-    "extraction_path": "fallback",
-    "total_chars": 0,
-    "recovery": 0.0,
+    "seconds_per_page": 2.19,
+    "extraction_path": "ocr",
+    "total_chars": 699,
+    "recovery": 1.0,
     "threshold": 0.85,
-    "warnings": 7,
+    "warnings": 0,
     "silent_error": 0
   },
   "multilingual": {
-    "wall_seconds": 2.36,
-    "extraction_seconds": 1.797,
+    "wall_seconds": 0.4,
+    "extraction_seconds": 0.001,
     "pages": 1,
-    "seconds_per_page": 1.797,
+    "seconds_per_page": 0.001,
     "extraction_path": "native",
     "total_chars": 174,
     "recovery": 1.0,
@@ -47,10 +47,10 @@
     "silent_error": 0
   },
   "table": {
-    "wall_seconds": 2.38,
-    "extraction_seconds": 1.855,
+    "wall_seconds": 3.01,
+    "extraction_seconds": 2.292,
     "pages": 1,
-    "seconds_per_page": 1.855,
+    "seconds_per_page": 2.292,
     "extraction_path": "native",
     "total_chars": 161,
     "recovery": 1.0,
@@ -59,10 +59,10 @@
     "silent_error": 0
   },
   "columns": {
-    "wall_seconds": 2.35,
-    "extraction_seconds": 1.836,
+    "wall_seconds": 1.97,
+    "extraction_seconds": 1.493,
     "pages": 1,
-    "seconds_per_page": 1.836,
+    "seconds_per_page": 1.493,
     "extraction_path": "native",
     "total_chars": 427,
     "recovery": null,
@@ -70,10 +70,10 @@
     "silent_error": 0
   },
   "large": {
-    "wall_seconds": 63.29,
-    "extraction_seconds": 62.412,
+    "wall_seconds": 0.33,
+    "extraction_seconds": 0.043,
     "pages": 120,
-    "seconds_per_page": 0.52,
+    "seconds_per_page": 0.0,
     "extraction_path": "native",
     "total_chars": 14784,
     "recovery": null,
