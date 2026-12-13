@@ -46,7 +46,12 @@ uvx pdf-slice your-file.pdf
 incomplete text without warning, email me one PDF it mangles
 (kamalmosadegh6977@gmail.com). I return a one-page measured report in
 48 hours: what is silently wrong, with numbers. Free, no call, capped
-at 3 per week. If you want the fix built, a fixed-scope pilot is $400.
+at 3 per week. If you want the fix built, a fixed-scope pilot is $400,
+credited in full against the build if we continue. Not for one-off
+document conversion, or teams that need calls and NDA-first enterprise
+procurement. Async, in writing: fixed scope agreed before work starts,
+pilot paid on delivery of the measured report, DAI or intermediary
+invoicing. Every number above is rerunnable on the public fixtures.
 
 ## Why this exists
 
