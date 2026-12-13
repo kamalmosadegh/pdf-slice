@@ -212,3 +212,5 @@ scans and tiny text are where it bleeds; if your corpus is mostly that,
 Docling or Marker will serve you better. The combined lead (+11.5 over
 the best rival) comes from never failing silently, not from winning
 every leg.
+
+<!-- mcp-name: io.github.kamalmosadegh/pdf-slice -->
