@@ -16,6 +16,38 @@ documents, no empty results dressed up as success.
 
 [فارسی](README_FA.md) · [Agent skill](skills/pdf-slice/SKILL.md)
 
+## Measured, not claimed
+
+Six locally runnable extractors, same fixtures, same day (11 Dec 2026).
+Combined score = 0.7 × synthetic + 0.3 × olmOCR rate. Full method below
+under "How it compares".
+
+| Tool | Synthetic | olmOCR | Combined | Silent errors |
+|---|---|---|---|---|
+| **pdf-slice** | **100.0** | 56/116 = 48.3% | **84.5** | **0** |
+| Marker | 78.8 | 69/116 = 59.5% | 73.0 | 4 |
+| MinerU (flash) | 81.1 | 57/116 = 49.1% | 71.5 | 1 |
+| Docling | 65.4 | 73/116 = 62.9% | 64.7 | 2 |
+| MarkItDown | 69.5 | 34/116 = 29.3% | 57.4 | 7 |
+| Unstructured | 60.1 | 31/116 = 26.7% | 50.1 | 8 |
+
+That is a +11.5 lead over the best rival, with zero silent errors. The
+honest loss: pdf-slice trails on the olmOCR leg (48.3% vs Docling's
+62.9%). Old-scan handwriting and long tiny text are where it bleeds. If
+your corpus is mostly that, Docling or Marker will serve you better.
+
+Try it in one command:
+
+```bash
+uvx pdf-slice your-file.pdf
+```
+
+**Free 48-hour diagnostic:** if your PDF pipeline returns wrong or
+incomplete text without warning, email me one PDF it mangles
+(kamalmosadegh6977@gmail.com). I return a one-page measured report in
+48 hours: what is silently wrong, with numbers. Free, no call, capped
+at 3 per week. If you want the fix built, a fixed-scope pilot is $400.
+
 ## Why this exists
 
 pdf-slice is built directly from two real, silent failure modes reported
