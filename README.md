@@ -7,6 +7,7 @@
 [![MCP server](https://img.shields.io/badge/MCP-server-purple.svg)](#mcp-server--agent-skill)
 [![M8ven Score](https://m8ven.ai/badge/mcp/kamalmosadegh-pdf-slice-sygq4y?v=33cc6431a91e5c70b91ddef3b9edc613)](https://m8ven.ai/mcp/kamalmosadegh-pdf-slice-sygq4y?s=readme)
 [![M8ven: Verified Publisher](https://img.shields.io/badge/M8ven-Verified_Publisher-2ea44f)](https://m8ven.ai/mcp/kamalmosadegh/pdf-slice) [![M8ven: Live Monitored](https://img.shields.io/badge/M8ven-Live_Monitored-blue)](https://m8ven.ai/mcp/kamalmosadegh/pdf-slice) [![Glama: listed](https://img.shields.io/badge/Glama-listed-purple)](https://glama.ai/mcp/servers/kamalmosadegh/pdf-slice)
+[![MCP Servers: listed](https://img.shields.io/badge/MCP_Servers-listed-purple)](https://mcpservers.org/servers/kamalmosadegh/pdf-slice)
 
 A small, local, CPU-only tool that converts a PDF (file or URL) to clean
 markdown — and is engineered around one rule: **if the output might be
@@ -57,17 +58,17 @@ against Firecrawl's PDF pipeline:
 ## Install
 
 ```bash
-# from source
+# one command, no install
+uvx pdf-slice your-file.pdf
+
+# or install it
+pip install pdf-slice
+pdf-slice your-file.pdf
+
+# or from source
 git clone https://github.com/kamalmosadegh/pdf-slice && cd pdf-slice
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python extract.py --help
-
-# or as a package (console entry points)
-pip install .
-pdf-slice --help
-
-# one command, after PyPI release
-uvx pdf-slice --help
 ```
 
 Dependencies are light and CPU-only: PyMuPDF, pytesseract, Pillow and the
