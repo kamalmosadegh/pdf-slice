@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""PDF -> clean markdown extractor (Firecrawl PDF slice).
+"""PDF -> clean markdown extractor that never silently returns wrong content.
 
-Frozen spec: ~/workspace/firecrawl-pdf-slice/SCOPE_FROZEN.md
 Guarantee: never silently return wrong content.
   1. Cache key = FULL URL + SHA-256 of the downloaded bytes (never the
      filename). The stored hash is verified before cached markdown is served;
