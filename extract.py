@@ -477,6 +477,10 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
             "PDF is password-protected (encrypted); cannot extract without "
             "a password — refusing to return empty markdown silently."
         )
+    # MuPDF silently repairs truncated/corrupt structure on open; the
+    # extraction then succeeds on partial content. Surface that repair
+    # explicitly — a repaired document must never look like a clean one.
+    document_repaired = bool(getattr(doc, "is_repaired", False))
     n_pages = len(doc)
     if n_pages == 0:
         raise RuntimeError("PDF has zero pages — nothing to extract.")
@@ -485,7 +489,14 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
     md_parts: list[str] = []
     all_elements: list[dict] = []
     used_ocr = False
+    content_unreadable = False
     warnings: list[str] = []
+    if document_repaired:
+        warnings.append(
+            "document structure was repaired on open (truncated or "
+            "corrupt input) — extraction may be incomplete; treat "
+            "output as partial, not a clean conversion"
+        )
     total_seconds = 0.0
 
     for i, page in enumerate(doc, start=1):
@@ -517,6 +528,30 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
                 dict_blocks = [dict_blocks[i] for i in keep_idx]
             blocks = [blocks[i] for i in keep_idx]
         has_img = page_has_images(page)
+        # A page that declares content streams MuPDF cannot read (broken
+        # stream keyword/object) yields empty text with a clean structure
+        # flag — another silent-success shape. A genuinely blank page
+        # declares no contents at all, so this does not flag blanks.
+        try:
+            content_xrefs = page.get_contents()
+        except Exception:
+            content_xrefs = []
+        if content_xrefs and native_chars == 0 and not has_img:
+            readable = False
+            for xref in content_xrefs:
+                try:
+                    if doc.xref_stream(xref):
+                        readable = True
+                        break
+                except Exception:
+                    pass
+            if not readable:
+                content_unreadable = True
+                warnings.append(
+                    f"page {i}: declared content stream is unreadable "
+                    "(corrupt stream object) — extracted text may be "
+                    "missing; treat output as partial"
+                )
         tables = (detect_tables(page)
                   if _page_may_have_table(page, dict_blocks) else [])
         for t in tables:
@@ -612,6 +647,8 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
         "pages": pages,
         "total_chars": total_chars,
         "warnings": warnings,
+        "document_repaired": document_repaired,
+        "content_unreadable": content_unreadable,
         "total_seconds": round(total_seconds, 3),
     }
 
@@ -660,6 +697,8 @@ def cache_store(cache_dir: Path, key: str, source: str, content_hash: str,
         "pages": result["pages"],
         "total_chars": result["total_chars"],
         "warnings": result["warnings"],
+        "document_repaired": result.get("document_repaired", False),
+        "content_unreadable": result.get("content_unreadable", False),
         "total_seconds": result.get("total_seconds"),
         "tool_version": TOOL_VERSION,
         "cached_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -698,6 +737,8 @@ def process_source(source: str, cache_dir: Path, no_cache: bool,
             "pages": entry["pages"],
             "total_chars": entry["total_chars"],
             "warnings": entry["warnings"],
+            "document_repaired": entry.get("document_repaired", False),
+            "content_unreadable": entry.get("content_unreadable", False),
             "total_seconds": entry.get("total_seconds", 0),
         }
     else:
@@ -727,6 +768,8 @@ def process_source(source: str, cache_dir: Path, no_cache: bool,
         "total_chars": result["total_chars"],
         "chunks": len(result.get("elements", [])),
         "warnings": result["warnings"],
+        "document_repaired": result.get("document_repaired", False),
+        "content_unreadable": result.get("content_unreadable", False),
         "timing": {
             "total_seconds": result.get("total_seconds", 0),
             "seconds_per_page_avg": (
@@ -793,6 +836,14 @@ def cmd_single(args) -> int:
     for w in meta["warnings"]:
         print(f"WARNING: {w}", file=sys.stderr)
     print(f"wrote {', '.join(wrote)}", file=sys.stderr)
+    if meta.get("document_repaired") or meta.get("content_unreadable"):
+        # Exit 3 = partial extraction from a repaired (truncated or
+        # corrupt) document. Outputs are written, but a pipeline reading
+        # only the exit code must not see success.
+        print("PARTIAL: input was truncated or corrupt (structure "
+              "repaired on open); output may be incomplete",
+              file=sys.stderr)
+        return 3
     return 0
 
 
@@ -813,6 +864,7 @@ def cmd_batch(args) -> int:
 
     files_ok = 0
     failures: list[dict] = []
+    partial: list[dict] = []
     pages_total = 0
     pages_ocr = 0
     chunks_total = 0
@@ -830,6 +882,13 @@ def cmd_batch(args) -> int:
             continue
         write_outputs(out_dir / pdf.stem, meta, markdown, elements,
                       args.format)
+        if meta.get("document_repaired") or meta.get("content_unreadable"):
+            partial.append({"file": str(pdf),
+                            "error": "truncated or corrupt input "
+                                     "(structure repaired on open); "
+                                     "output may be incomplete"})
+            print(f"PARTIAL: {pdf.name}: repaired document, "
+                  "output may be incomplete", file=sys.stderr)
         files_ok += 1
         pages_total += len(meta["pages"])
         pages_ocr += sum(1 for p in meta["pages"] if p["used"] == "ocr")
@@ -842,6 +901,8 @@ def cmd_batch(args) -> int:
         "files_ok": files_ok,
         "files_failed": len(failures),
         "failures": failures,
+        "files_partial": len(partial),
+        "partial": partial,
         "pages_total": pages_total,
         "pages_ocr": pages_ocr,
         "chunks_total": chunks_total,
@@ -853,8 +914,9 @@ def cmd_batch(args) -> int:
     (out_dir / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False, indent=2))
-    if failures:
-        print(f"BATCH DONE with {len(failures)} failure(s) — see summary.json",
+    if failures or partial:
+        print(f"BATCH DONE with {len(failures)} failure(s) and "
+              f"{len(partial)} partial (repaired) file(s) — see summary.json",
               file=sys.stderr)
         return 1
     return 0

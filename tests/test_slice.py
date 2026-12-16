@@ -678,6 +678,65 @@ def t26_no_tesseract_warns(tmp):
     return True, f"{REPEATS}x missing tesseract -> loud warning + fallback"
 
 
+
+def t27_repaired_signals_partial(tmp):
+    """Truncated / byte-corrupt PDFs that MuPDF repairs on open must not
+    exit 0 silently (claim-check 2026-12-16: 8/24 silent). Expect exit 3,
+    meta document_repaired=true and a repaired-structure warning; the
+    clean control stays exit 0 with document_repaired=false."""
+    import random
+    import pymupdf
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "REPAIR CANARY " + "word " * 40)
+    src = doc.tobytes()
+    # pick a truncation MuPDF repairs rather than rejects outright
+    truncated = None
+    for frac in (0.5, 0.6, 0.7, 0.8, 0.9):
+        cand = src[: int(len(src) * frac)]
+        try:
+            if pymupdf.open(stream=cand, filetype="pdf").is_repaired:
+                truncated = cand
+                break
+        except Exception:
+            continue
+    if truncated is None:
+        return False, "no repairing truncation found for generated doc"
+    cases = {"truncated": truncated}
+    rng = random.Random(20261216)
+    mutated = bytearray(src)
+    for _ in range(max(8, len(src) // 64)):
+        i = rng.randrange(len(src) // 2, len(src))
+        mutated[i] ^= 0xFF
+    cases["byteflip"] = bytes(mutated)
+    for name, data in cases.items():
+        bad = tmp / f"t27-{name}.pdf"
+        bad.write_bytes(data)
+        r = run_cli([str(bad), "--no-cache", "--out-prefix",
+                     tmp / f"t27-{name}"], tmp)
+        meta_path = tmp / f"t27-{name}.json"
+        meta = (json.loads(meta_path.read_text())
+                if meta_path.exists() else {})
+        if r.returncode == 0:
+            return False, f"{name}: exit 0 on repaired input (silent!)"
+        if r.returncode == 2:
+            continue  # loud open failure is also a valid signal
+        if r.returncode != 3:
+            return False, f"{name}: exit {r.returncode}, want 3 (partial)"
+        if meta.get("document_repaired") is not True:
+            return False, f"{name}: meta document_repaired={meta.get('document_repaired')!r}"
+        if "repaired" not in " ".join(meta.get("warnings", [])).lower():
+            return False, f"{name}: no repaired warning in meta"
+    clean = tmp / "t27-clean.pdf"
+    clean.write_bytes(src)
+    r = run_cli([str(clean), "--no-cache", "--out-prefix", tmp / "t27-clean"], tmp)
+    meta = json.loads((tmp / "t27-clean.json").read_text())
+    if r.returncode != 0 or meta.get("document_repaired") is not False:
+        return False, (f"control: exit {r.returncode}, "
+                       f"document_repaired={meta.get('document_repaired')!r}")
+    return True, "truncated+byteflip signalled (exit 3/2); control clean"
+
+
 def main():
     print("Generating fixtures...")
     subprocess.run([str(VENV_PY), str(HERE / "make_fixtures.py")],
@@ -721,6 +780,7 @@ def main():
         ("T24 benchmark README table", t24_benchmark_readme),
         ("T25 clean-install quickstart", t25_clean_install),
         ("T26 missing tesseract warns", t26_no_tesseract_warns),
+        ("T27 repaired input signals partial", t27_repaired_signals_partial),
     ]
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)

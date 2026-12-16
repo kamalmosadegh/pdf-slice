@@ -51,6 +51,8 @@ def tool_extract_pdf(source: str, ocr_lang: str = "eng") -> str:
         "total_chars": meta["total_chars"],
         "chunks": meta["chunks"],
         "warnings": meta["warnings"],
+        "document_repaired": meta.get("document_repaired", False),
+        "content_unreadable": meta.get("content_unreadable", False),
         "markdown": markdown,
     }, ensure_ascii=False)
 
