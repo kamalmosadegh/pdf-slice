@@ -409,6 +409,30 @@ def page_has_images(page) -> bool:
         return False
 
 
+# An image covering at least this fraction of the page area is treated as
+# potentially content-bearing (a scanned region, a chart, a stamped PO
+# number), not decoration. Below it (logos, rules, icons) no warning.
+IMAGE_COVERAGE_WARN = 0.02
+
+
+def page_image_coverage(page) -> float:
+    """Fraction of page area covered by raster images (0..1+).
+
+    Sums placed image rects; overlapping images can push it past 1.
+    Returns 0.0 when it cannot be measured."""
+    try:
+        page_area = abs(page.rect.width * page.rect.height)
+        if page_area <= 0:
+            return 0.0
+        covered = 0.0
+        for img in page.get_images(full=True):
+            for rect in page.get_image_rects(img[0]):
+                covered += abs(rect.width * rect.height)
+        return covered / page_area
+    except Exception:
+        return 0.0
+
+
 def ocr_page_text(page, lang: str = "eng") -> tuple[str, float]:
     """OCR one page; return (text, mean word confidence 0..1)."""
     import pytesseract
@@ -557,12 +581,18 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
         for t in tables:
             for w in t["warnings"]:
                 warnings.append(f"page {i}: table warning — {w}")
+        # Boundary is inclusive: at exactly image_page_chars native chars
+        # the image was previously skipped with exit 0 and no warning,
+        # silently dropping image-borne text (found by PDFops, 1.1.4:
+        # 199 chars OCR-recovered a PO number, 200 dropped it silently).
         needs_ocr = native_chars < min_chars or (
-            has_img and native_chars < image_page_chars
+            has_img and native_chars <= image_page_chars
         )
+        img_coverage = page_image_coverage(page) if has_img else 0.0
         used = "native"
         ocr_chars = 0
         ocr_conf = 0.0
+        ocr_failed = False
         if needs_ocr:
             if rot:
                 page.set_rotation(rot)
@@ -571,6 +601,7 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
                 ocr = clean_text(ocr_raw)
                 ocr_chars = len(ocr)
             except Exception as exc:
+                ocr_failed = True
                 warnings.append(
                     f"page {i}: OCR failed ({exc}); kept native text "
                     f"({native_chars} chars)"
@@ -600,9 +631,32 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
                         f"{ocr_chars} OCR chars) — low confidence, "
                         "kept best available text"
                     )
+                elif (img_coverage >= IMAGE_COVERAGE_WARN
+                        and not ocr_failed):
+                    # OCR ran but did not beat native text, so native was
+                    # kept — image-borne text may still be missing.
+                    warnings.append(
+                        f"page {i}: image(s) cover "
+                        f"{img_coverage:.0%} of the page and OCR did not "
+                        f"recover more text than the native layer "
+                        f"({ocr_chars} OCR chars vs {native_chars} native) "
+                        "— text inside images may be missing from output"
+                    )
         else:
             elements = build_page_elements(blocks, dict_blocks, tables,
                                            body_size)
+            if img_coverage >= IMAGE_COVERAGE_WARN:
+                # Native text above the OCR threshold: image-borne text
+                # is not extracted. Never let that pass silently — the
+                # threshold is a heuristic, not proof the image is
+                # decoration (PDFops, 1.1.4).
+                warnings.append(
+                    f"page {i}: image(s) cover {img_coverage:.0%} of "
+                    f"the page; native text ({native_chars} chars) is "
+                    "above the OCR threshold, so text inside images "
+                    "was not extracted — output may be missing "
+                    "image-borne content"
+                )
         text = elements_to_markdown(elements)
         for e in elements:
             e["page"] = i
