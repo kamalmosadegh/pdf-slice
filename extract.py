@@ -267,8 +267,69 @@ def _page_may_have_table(page, dict_blocks) -> bool:
     return _dict_may_be_table(dict_blocks)
 
 
-def detect_tables(page) -> list[dict]:
+def _outside_tables_doubt(page, dict_blocks, bboxes) -> bool:
+    """True when something outside the fast-path table bboxes might be a
+    second table the geometry-only path cannot see (borderless, zebra,
+    partial-border). Any doubt sends the page to the layout path, so a
+    false positive here costs speed, never accuracy.
+
+    Signals: (a) text spans outside the bboxes that align into a
+    rows x columns grid; (b) >=2 horizontal or >=2 vertical rule
+    segments not fully inside a bbox; (c) >=2 wide filled rects
+    (zebra striping) outside the bboxes.
+    """
+    def inside(x, y):
+        return any(b[0] - 1 <= x <= b[2] + 1 and b[1] - 1 <= y <= b[3] + 1
+                   for b in bboxes)
+
+    outside_blocks = []
+    for blk in dict_blocks or []:
+        lines = []
+        for line in blk.get("lines", []):
+            spans = [s for s in line.get("spans", [])
+                     if (s.get("text") or "").strip()
+                     and not inside((s["bbox"][0] + s["bbox"][2]) / 2,
+                                    (s["bbox"][1] + s["bbox"][3]) / 2)]
+            if spans:
+                lines.append({"bbox": line["bbox"], "spans": spans})
+        if lines:
+            outside_blocks.append({"lines": lines})
+    if _dict_may_be_table(outside_blocks):
+        return True
+    try:
+        drawings = page.get_drawings()
+    except Exception:
+        return True
+    h = v = filled = 0
+    for d in drawings:
+        r = d["rect"]
+        contained = any(b[0] - 2 <= r.x0 and r.x1 <= b[2] + 2
+                        and b[1] - 2 <= r.y0 and r.y1 <= b[3] + 2
+                        for b in bboxes)
+        if contained:
+            continue
+        if r.width > 10 and r.height < 2:
+            h += 1
+        elif r.height > 10 and r.width < 2:
+            v += 1
+        elif d.get("fill") is not None and r.width > 50 and r.height > 5:
+            filled += 1
+    return h >= 2 or v >= 2 or filled >= 2
+
+
+def detect_tables(page, dict_blocks=None) -> list[dict]:
     """Detect tables; return [{bbox, md, warnings}]. Never raises.
+
+    Hybrid detection: the geometry-only path
+    (find_tables(use_layout=False), ~ms) finds fully-ruled tables
+    identically to the ONNX layout path (~0.6s/page) but is blind to
+    borderless/zebra/partial-border tables, so its result is trusted
+    ONLY when it found at least one table AND nothing outside those
+    bboxes looks like another table (_outside_tables_doubt). Every
+    other case — fast path found nothing, any doubt, or an older
+    PyMuPDF without the use_layout kwarg (TypeError) — falls back to
+    the layout path, exactly as before. No path returns "no tables"
+    on an error the old code would have caught.
 
     Cell text is read by clipping to each cell rect instead of trusting
     Table.extract(): extract() mangles values like "$1.20" into "$120\\n."
@@ -277,10 +338,28 @@ def detect_tables(page) -> list[dict]:
     cell, and the flattening is reported as a warning, not hidden.
     """
     found: list[dict] = []
+    tables = None
     try:
-        tables = list(page.find_tables())
+        fast = list(page.find_tables(use_layout=False))
     except Exception:
-        return found
+        # TypeError on PyMuPDF without use_layout, or any fast-path
+        # failure: never swallow into "no tables" — use layout path.
+        fast = []
+    if fast:
+        if dict_blocks is None:
+            try:
+                dict_blocks = [b for b in page.get_text("dict")["blocks"]
+                               if b.get("type") == 0]
+            except Exception:
+                dict_blocks = None
+        if dict_blocks is not None and not _outside_tables_doubt(
+                page, dict_blocks, [t.bbox for t in fast]):
+            tables = fast
+    if tables is None:
+        try:
+            tables = list(page.find_tables())
+        except Exception:
+            return found
     for t in tables:
         try:
             rows: list[list[str]] = []
@@ -576,7 +655,7 @@ def extract(pdf_bytes: bytes, min_chars: int, image_page_chars: int,
                     "(corrupt stream object) — extracted text may be "
                     "missing; treat output as partial"
                 )
-        tables = (detect_tables(page)
+        tables = (detect_tables(page, dict_blocks)
                   if _page_may_have_table(page, dict_blocks) else [])
         for t in tables:
             for w in t["warnings"]:

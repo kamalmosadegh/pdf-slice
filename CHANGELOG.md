@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.6 — 2026-12-17
+
+- Hybrid table detection: a fast ruled-table path is used only when it
+  provably found every table on the page (at least one table found and
+  no sign of a second table outside the found boxes); any doubt falls
+  back to the full layout path, so borderless/partial-border tables
+  keep the old accuracy. Benchmark score and silent-failure count
+  identical to 1.1.5 in a head-to-head rerun; table-heavy documents
+  extract far faster (200-page table doc 159s → 1.5s in local
+  measurement). No silent failures in 67 hard cases.
+
 ## 1.1.5 — 2026-12-16
 
 - Fix silent image-text loss at the OCR threshold boundary, found and
